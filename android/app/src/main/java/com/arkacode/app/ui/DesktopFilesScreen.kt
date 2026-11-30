@@ -155,4 +155,3 @@ private fun formatBytes(bytes: Long): String = when {
     bytes < 1024L * 1024 -> "${bytes / 1024} KB"
     else -> String.format(java.util.Locale.US, "%.1f MB", bytes / (1024.0 * 1024.0))
 }
-PY
