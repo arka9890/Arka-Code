@@ -30,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -70,11 +71,22 @@ fun DistroScreen(
     engine: EngineManager,
     onBack: () -> Unit,
     onRuntimeChanged: () -> Unit = {},
+    /** Dipanggil setelah `engine.setDistro(...)`; pemilik sesi terminal menutup sesi lama. */
+    onDistroChanged: () -> Unit = {},
+    /** True selama terminal masih memakai distro aktif → hapus/pasang ulang ditolak. */
+    terminalRunning: () -> Boolean = { false },
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val uiPrefs = remember { SessionUiPrefs(context) }
     val termux = remember { TermuxBridge(context) }
+    // Sesi terminal memegang satu distro aktif (rootfs). Hapus/pasang ulang
+    // hanya ditolak untuk distro itu; distro lain di daftar tidak terpengaruh.
+    val terminalState by com.arkacode.app.core.TerminalHost.state.collectAsState()
+    val terminalBusy = terminalState.let { terminalRunning() }
+    /** Guard per-distro: hanya kartu yang rootfs-nya sedang dipakai terminal yang nonaktif. */
+    fun isTerminalBusyFor(spec: DistroSpec): Boolean =
+        terminalBusy && spec.id == engine.distroSpec.id
 
     var runtime by remember { mutableStateOf(RuntimeMode.PROOT) }
     var distroId by remember { mutableStateOf(DistroCatalog.ALPINE_320.id) }
@@ -285,6 +297,9 @@ fun DistroScreen(
                     // yang tidak ada.
                     distroId = specToInstall.id
                     engine.setDistro(specToInstall)
+                    // Sesi terminal yang hidup masih memegang rootfs lama.
+                    // Dihentikan lewat callback yang sama seperti jalur pilih manual.
+                    onDistroChanged()
                     withContext(Dispatchers.IO) {
                         runCatching { uiPrefs.setDistroId(specToInstall.id) }
                     }
@@ -385,7 +400,7 @@ fun DistroScreen(
         containerErrors = containerErrors - spec.id
         scope.launch {
             try {
-                val result = withContext(Dispatchers.IO) { containerManager.remove(spec) }
+                val result = withContext(Dispatchers.IO) { containerManager.remove(spec, engine.isRunning()) }
                 val error = result.exceptionOrNull()
                 if (error != null) {
                     containerErrors = containerErrors +
@@ -415,6 +430,8 @@ fun DistroScreen(
         }
         distroId = spec.id
         engine.setDistro(spec)
+        // Sesi terminal milik distro lama; distro baru tidak boleh mewarisinya.
+        onDistroChanged()
         scope.launch {
             withContext(Dispatchers.IO) {
                 runCatching { uiPrefs.setDistroId(spec.id) }
@@ -729,6 +746,15 @@ fun DistroScreen(
                                         }
                                     }
 
+                                    // Sesi terminal masih memegang rootfs distro ini:
+                                    // hapus dan pasang ulang ditolak sampai ditutup.
+                                    if (isTerminalBusyFor(spec)) {
+                                        Text(
+                                            I18n.s.terminalDistroBusy,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.error,
+                                        )
+                                    }
                                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         TextButton(
                                             onClick = { selectDistro(spec) },
@@ -745,7 +771,8 @@ fun DistroScreen(
                                             // Kalau mau diperbarui, hapus dulu.
                                             TextButton(
                                                 onClick = { install(spec) },
-                                                enabled = prootReady && supported,
+                                                enabled = prootReady && supported &&
+                                                    !engine.isRunning() && !isTerminalBusyFor(spec),
                                             ) { Text(I18n.s.distroReinstall) }
                                             TextButton(
                                                 onClick = {
@@ -758,7 +785,7 @@ fun DistroScreen(
                                                         refresh()
                                                     }
                                                 },
-                                                enabled = !isRemoving,
+                                                enabled = !isRemoving && !engine.isRunning() && !isTerminalBusyFor(spec),
                                             ) { Text(I18n.s.distroRemove) }
                                         } else {
                                             TextButton(

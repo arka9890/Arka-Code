@@ -52,7 +52,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
@@ -108,29 +107,16 @@ fun FilesPane(port: Int, password: String, modifier: Modifier = Modifier) {
         job?.cancel()
         loading = true
         error = null
+        openedText = null
         job = scope.launch {
-            if (isImageExt(path)) {
-                val bytes = runCatching {
-                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                        client.readFileBytes(path)
-                    }
-                }.onFailure { error = it.message }.getOrNull()
-                if (bytes != null) {
-                    openedPath = path
-                    openedBytes = bytes
-                    openedText = ""
+            val bytes = runCatching {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    client.readFileBytes(path)
                 }
-            } else {
-                val text = runCatching {
-                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                        client.readFile(path)
-                    }
-                }.onFailure { error = it.message }.getOrNull()
-                if (text != null) {
-                    openedPath = path
-                    openedBytes = null
-                    openedText = text
-                }
+            }.onFailure { error = it.message }.getOrNull()
+            if (bytes != null) {
+                openedPath = path
+                openedBytes = bytes
             }
             loading = false
         }
@@ -406,7 +392,7 @@ fun FilesPane(port: Int, password: String, modifier: Modifier = Modifier) {
         }
         val open = openedPath
         if (open != null) {
-            FileView(path = open, content = openedText ?: I18n.s.loading, imageBytes = openedBytes)
+            FileView(path = open, bytes = openedBytes)
         } else {
             val list = entries ?: emptyList()
             if (list.isEmpty() && !loading) {
@@ -474,10 +460,10 @@ private fun Breadcrumb(cwd: String, onRoot: () -> Unit, onJump: (String) -> Unit
 }
 
 @Composable
-private fun FileView(path: String, content: String, imageBytes: ByteArray?) {
+private fun FileView(path: String, bytes: ByteArray?) {
     val context = LocalContext.current
     var copied by remember(path) { mutableStateOf(false) }
-    val ext = path.substringAfterLast('.', "").lowercase()
+    val content = bytes?.toString(Charsets.UTF_8) ?: ""
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -496,34 +482,6 @@ private fun FileView(path: String, content: String, imageBytes: ByteArray?) {
             }
         }
         Spacer(Modifier.height(4.dp))
-        if (ext == "md" || ext == "markdown") {
-            MarkdownText(markdown = content)
-        } else if (imageBytes != null) {
-            val bitmap = remember(imageBytes) { decodePreview(imageBytes) }
-            if (bitmap != null) {
-                Image(
-                    bitmap = bitmap,
-                    contentDescription = path,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            } else {
-                Text(I18n.s.previewFail, style = MaterialTheme.typography.bodySmall)
-            }
-        } else {
-            Text(
-                content,
-                style = MaterialTheme.typography.bodySmall,
-                fontFamily = FontFamily.Monospace,
-            )
-        }
+        UniversalFilePreview(name = path, bytes = bytes)
     }
 }
-
-private fun decodePreview(bytes: ByteArray): androidx.compose.ui.graphics.ImageBitmap? = runCatching {
-    val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-    var sample = 1
-    while (bounds.outWidth / sample > 2048 || bounds.outHeight / sample > 2048) sample *= 2
-    val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
-    android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)?.asImageBitmap()
-}.getOrNull()
