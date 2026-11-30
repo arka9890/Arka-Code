@@ -12,4 +12,8 @@
     <files-path
         name="workspace"
         path="workspace/" />
+    <!-- Cache sementara untuk pratinjau berkas (PDF/video dari bytes). -->
+    <cache-path
+        name="cache"
+        path="." />
 </paths>

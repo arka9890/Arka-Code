@@ -27,6 +27,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Android
 import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.OpenInNew
@@ -132,6 +133,7 @@ fun EngineScreen(
     var showSettings by remember { mutableStateOf(false) }
     var showDistro by remember { mutableStateOf(false) }
     var showBuild by remember { mutableStateOf(false) }
+    var showDesktop by remember { mutableStateOf(false) }
     var lines by remember { mutableStateOf(listOf<String>()) }
     var failMsg by remember { mutableStateOf<String?>(null) }
     var working by remember { mutableStateOf(false) }
@@ -401,13 +403,14 @@ fun EngineScreen(
                     // kalau pipeline selesai saat app di-background, jangan crash.
                     runCatching { EngineService.start(context, port, s.version) }
                 }
-                BackHandler(enabled = showCaps || showProviders || showSettings || showDistro || showBuild || target != null) {
+                BackHandler(enabled = showCaps || showProviders || showSettings || showDistro || showBuild || showDesktop || target != null) {
                     when {
                         showCaps -> showCaps = false
                         showProviders -> showProviders = false
                         showSettings -> showSettings = false
                         showDistro -> showDistro = false
                         showBuild -> showBuild = false
+                        showDesktop -> showDesktop = false
                         else -> chatTarget = null
                     }
                 }
@@ -474,6 +477,11 @@ fun EngineScreen(
                         execScope = scope,
                         onBack = { showBuild = false },
                     )
+                } else if (showDesktop) {
+                    DesktopFilesScreen(
+                        root = engine.currentDistro().rootfsDir,
+                        onBack = { showDesktop = false },
+                    )
                 } else if (target != null) {
                     ChatScreen(
                         sessionId = target.id,
@@ -508,6 +516,7 @@ fun EngineScreen(
                         onOpenCapabilities = { showCaps = true },
                         onOpenSettings = { showSettings = true },
                         onOpenBuild = { showBuild = true },
+                        onOpenDesktop = { showDesktop = true },
                         onOpenTerminal = { openTerminal() },
                     )
                 }
@@ -760,6 +769,7 @@ private fun ReadyScreen(
     onOpenCapabilities: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenBuild: () -> Unit,
+    onOpenDesktop: () -> Unit,
     onOpenTerminal: () -> Unit,
     isDark: Boolean,
     onToggleTheme: () -> Unit,
@@ -882,6 +892,7 @@ private fun ReadyScreen(
                 ClayNavItem(Icons.Default.SmartToy, I18n.s.navAI, selected = false, onClick = onOpenProviders),
                 ClayNavItem(Icons.Default.Build, I18n.s.navCaps, selected = false, onClick = onOpenCapabilities),
                 ClayNavItem(Icons.Default.Android, I18n.s.navBuild, selected = false, onClick = onOpenBuild),
+                ClayNavItem(Icons.Default.Folder, "Desktop", selected = false, onClick = onOpenDesktop),
                 ClayNavItem(Icons.Default.Terminal, I18n.s.terminalTitle, selected = false, onClick = onOpenTerminal),
                 ClayNavItem(Icons.Default.Settings, I18n.s.navSettings, selected = false, onClick = onOpenSettings),
                 ClayNavItem(Icons.Default.OpenInNew, I18n.s.arenaTitle, selected = false, onClick = {

@@ -68,7 +68,7 @@ private const val MAX_VIDEO_BYTES = 512L * 1024 * 1024
  * Tiap pratinjau menahan satu bitmap di heap (1024 px ≈ 4 MB), jadi tanpa batas
  * ini satu bubble berisi banyak gambar bisa menghabiskan heap.
  */
-private const val MAX_IMAGE_PREVIEWS = 3
+private const val MAX_FILE_PREVIEWS = 5
 
 /** Pratinjau inline cukup 1024 px; layar penuh didecode ulang saat dibuka. */
 private const val THUMB_PX = 1024
@@ -84,10 +84,7 @@ private const val THUMB_PX = 1024
 fun ChatFileCards(files: List<ChatFile>, sessionRoot: File) {
     if (files.isEmpty()) return
     val previewPaths = remember(files) {
-        files.filter { it.kind == ChatFile.Kind.IMAGE }
-            .take(MAX_IMAGE_PREVIEWS)
-            .map { it.path }
-            .toSet()
+        files.take(MAX_FILE_PREVIEWS).map { it.path }.toSet()
     }
     Column(
         modifier = Modifier
@@ -120,6 +117,8 @@ private fun ChatFileCard(file: ChatFile, sessionRoot: File, withPreview: Boolean
                 file.kind == ChatFile.Kind.IMAGE && withPreview && size <= MAX_IMAGE_BYTES ->
                     ImageBlock(target)
                 file.kind == ChatFile.Kind.VIDEO && size <= MAX_VIDEO_BYTES -> VideoBlock(target)
+                file.kind == ChatFile.Kind.OTHER && withPreview && size <= MAX_IMAGE_BYTES ->
+                    UniversalFilePreview(name = target.name, file = target)
             }
             FileRow(file, sessionRoot, size)
         }
